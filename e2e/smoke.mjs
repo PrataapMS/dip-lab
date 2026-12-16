@@ -6,31 +6,14 @@
 // Needs playwright-core, which is not a dependency of the app:
 //   npm i --no-save playwright-core@1.59 && npm run test:e2e
 // Uses the installed Google Chrome; set E2E_CHANNEL=chromium to use a Playwright-managed browser.
-import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { chromium } from 'playwright-core';
+import { startPreview } from './preview.mjs';
 
-const PORT = 4173;
-const ORIGIN = `http://localhost:${PORT}`;
 const OUT = 'e2e-results';
 
-const preview = spawn('npx', ['vite', 'preview', '--port', String(PORT), '--strictPort'], {
-  stdio: ['ignore', 'ignore', 'inherit'],
-});
-let previewExit = null;
-preview.on('exit', (code) => {
-  previewExit = code;
-});
-for (let waited = 0; ; waited += 250) {
-  if (previewExit !== null) throw new Error(`vite preview exited with ${previewExit}`);
-  if (waited > 30_000) throw new Error('vite preview did not start');
-  const up = await fetch(ORIGIN).then(
-    (r) => r.ok,
-    () => false,
-  );
-  if (up) break;
-  await new Promise((r) => setTimeout(r, 250));
-}
+const preview = await startPreview(4173);
+const ORIGIN = preview.origin;
 
 const browser = await chromium.launch({ channel: process.env.E2E_CHANNEL ?? 'chrome' });
 const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
@@ -112,6 +95,6 @@ try {
   if (problems.length) console.error(problems.join('\n'));
 } finally {
   await browser.close();
-  preview.kill();
+  await preview.stop();
 }
 process.exit(failed ? 1 : 0);
